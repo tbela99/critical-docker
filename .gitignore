@@ -1,5 +1,6 @@
 
 #/package-lock.json
+/.idea/
 /node_modules/
 /**/node_modules/
 /bun.lock
@@ -8,3 +9,5 @@
 /**/package-lock.json
 /logs/
 /**/logs/
+/output/
+/**/output/
