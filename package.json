@@ -1,7 +1,9 @@
 {
   "type": "module",
   "version": "1.0",
-  "keywords": ["critical-css"],
+  "keywords": [
+    "critical-css"
+  ],
   "dependencies": {
     "@tbela99/rust-css-parser-napi": "^2.5.0",
     "chalk": "^6.0.1",
@@ -11,6 +13,8 @@
     "yargs": "^18.2.1"
   },
   "scripts": {
+    "debug": "cd src && npm run debug",
+    "start": "cd src && npm run start",
     "docker-build": "docker=$(command -v docker); [ -z \"$docker\" ] && docker=$(command -v podman); [ -z \"$docker\" ] && echo 'Please install docker or podman to proceed' && exit; $docker ps | grep tbela99/critical | awk '{print $1}' | xargs $docker stop;rm -rf ./src/node_modules; $docker build -t tbela99/critical . && $docker run -p 3000:3000 tbela99/critical"
   },
   "devDependencies": {

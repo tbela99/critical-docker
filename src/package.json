@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
+    "debug": "DEBUG=src:server npm run start",
     "start": "sh ../start.sh",
     "build": "./node_modules/rollup/dist/bin/rollup --config rollup-db.config.js"
   },
