@@ -4,9 +4,15 @@
  * Module dependencies.
  */
 
-var app = require('../app');
-var debug = require('debug')('src:server');
-var http = require('http');
+import app from '../app.js';
+import createDebug from 'debug';
+import http from 'node:http';
+import {setupLogging} from '../../lib/logger.js';
+import {attachLive} from '../live.js';
+
+setupLogging('www');
+
+const debug = createDebug('src:server');
 
 /**
  * Get port from environment and store in Express.
@@ -20,6 +26,12 @@ app.set('port', port);
  */
 
 var server = http.createServer(app);
+
+/**
+ * job progress over websockets, at /ws
+ */
+
+attachLive(server);
 
 /**
  * Listen on provided port, on all network interfaces.

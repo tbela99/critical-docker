@@ -1,16 +1,15 @@
-import {terser} from "rollup-plugin-terser";
+import terser from "@rollup/plugin-terser";
 
 export default {
     input: 'lib/db.js',
+    external: ['sqlite3'],
     output: [{
         file: './dist/db.js',
-        name: 'critical',
-        format: 'umd',
+        format: 'es',
     },
         {
             file: './dist/db.min.js',
             plugins: [terser()],
-            name: 'critical',
-            format: 'umd'
+            format: 'es'
         }]
 }

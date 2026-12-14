@@ -1,6 +1,10 @@
 
 #/package-lock.json
 /node_modules/
-
-#/src/package-lock.json
-/src/node_modules/
+/**/node_modules/
+/bun.lock
+/**/bun.lock
+/package-lock.json
+/**/package-lock.json
+/logs/
+/**/logs/

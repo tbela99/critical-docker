@@ -1,14 +1,23 @@
 /**
  * run jobs
  */
-process.chdir(__dirname);
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {spawn} from 'node:child_process';
+import Convert from 'ansi-to-html';
+import {db as openDb} from './dist/db.js';
+import {setupLogging} from '../lib/logger.js';
+import {dbFile, outputDir, projectRoot} from './paths.js';
 
-const crypto = require('crypto');
-const {spawn} = require('child_process');
-const Convert = require('ansi-to-html');
+process.chdir(import.meta.dirname);
+setupLogging('jobs');
+
+const archiveName = 'archive.tar.gz';
+
 const convert = new Convert();
 
-const db = require('./dist/db').db('./tasks.db');
+const db = openDb(dbFile);
 
 /**
  * create the database
@@ -80,14 +89,13 @@ setInterval(async function () {
 
     const childProcess = spawn(cmd.exe, cmd.args, {
         env: process.env,
-        cwd: '..'
+        cwd: projectRoot
     });
 
     childProcess.stdout.on('data', (data) => {
 
         console.log(`[Out][${row.id}]: ${data.toString()}`)
         log(row.id, convert.toHtml(data.toString()).replace(/\n/g, '<br>'));
-        console.log(data.toString())
     });
 
     childProcess.stderr.on('data', (data) => {
@@ -96,30 +104,60 @@ setInterval(async function () {
         log(row.id, convert.toHtml(data.toString()).replace(/\n/g, '<br>'));
     });
 
+    childProcess.on('error', (error) => {
+
+        console.error(`[Err][${row.id}]: failed to start ${cmd.exe}`, error);
+    });
+
     childProcess.on('close', async (code) => {
 
+        console.log(`Job [${row.id}]: command exited with code ${code}`);
+
+        try {
+
+            await createArchive();
+            console.log(`Job [${row.id}]: archive created at ${path.join(outputDir, archiveName)}`);
+        } catch (error) {
+
+            console.error(`Job [${row.id}]: archive failed: ${error.message}`);
+            log(row.id, convert.toHtml(`archive failed: ${error.message}`));
+        }
+
+        // mark the job finished only once the archive exists, so the download link works
         await db.run(`UPDATE commands SET state = ?, status_code = ? WHERE id = ?`,
             'FINISH', code, row.id);
 
-        const { exec } = require('child_process');
-        exec(`cd ../output/; [ -f 'archive.tar.gz' ] && rm archive.tar.gz; find | xargs tar -czvf archive.tar.gz`, (error, stdout, stderr) => {
-
-            if (stdout) {
-
-                console.log(`stdout: ${stdout}`);
-            }
-
-            if (stderr) {
-
-                console.error(`stderr: ${stderr}`);
-            }
-
-            if (error) {
-                console.error(`exec error: ${error}`);
-            }
-
-            console.log(`Job [${row.id}]: ended`);
-        });
+        console.log(`Job [${row.id}]: ended`);
     });
 
 }, 1500);
+
+/**
+ * pack the output directory into output/archive.tar.gz
+ * the archive is written next to the output directory first, so it does not include itself
+ * @return {Promise<void>}
+ */
+async function createArchive() {
+
+    const archive = path.join(outputDir, archiveName);
+    const tmp = `${outputDir}.${process.pid}.tar.gz`;
+
+    await fs.rm(archive, {force: true});
+    await fs.access(outputDir);
+
+    await new Promise((resolve, reject) => {
+
+        const tar = spawn('tar', ['-czf', tmp, '-C', outputDir, '.']);
+        let stderr = '';
+
+        tar.stderr.on('data', data => stderr += data.toString());
+        tar.on('error', reject);
+        tar.on('close', code => code === 0 ? resolve() : reject(new Error(`tar exited with code ${code}: ${stderr.trim()}`)));
+    }).catch(async (error) => {
+
+        await fs.rm(tmp, {force: true});
+        throw error;
+    });
+
+    await fs.rename(tmp, archive);
+}

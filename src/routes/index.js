@@ -1,4 +1,10 @@
-const express = require('express');
+import express from 'express';
+import fs from 'node:fs/promises';
+import crypto from 'node:crypto';
+import shellescape from 'shell-escape';
+import {db as openDb} from '../dist/db.js';
+import {dbFile, outputDir} from '../paths.js';
+
 const router = express.Router();
 
 /* GET home page. */
@@ -19,10 +25,7 @@ router.post('/', async (req, res, next) => {
         return;
     }
 
-    const fs = require('fs');
-    const db = require('../dist/db').db('./tasks.db');
-    const shellescape = require('shell-escape');
-    const crypto = require('crypto');
+    const db = openDb(dbFile);
     const md5sum = crypto.createHash('md5');
     const cmd = {
         exe: 'node',
@@ -41,73 +44,32 @@ router.post('/', async (req, res, next) => {
 
     const key = md5sum.digest('hex');
 
-    res.writeHead(200, {
-        'Content-Type': 'application/json'
-    });
+    try {
 
-    fs.rmdir(process.cwd() + '/../output', {recursive: true}, function (error, state) {
+        await fs.rm(outputDir, {recursive: true, force: true});
+    } catch (error) {
 
-        if (error) {
+        console.error({error});
+    }
 
-            console.error({error});
-        }
-    });
+    try {
 
-    await db.run(`INSERT INTO commands(
+        await db.run(`INSERT INTO commands(
           id,
           state,
           value,
           created
         ) VALUES (?, ?, ?, ?)`,
-        key, 'PENDING', JSON.stringify(cmd), Date.now()
-    );
+            key, 'PENDING', JSON.stringify(cmd), Date.now()
+        );
+    } finally {
 
-    res.write(JSON.stringify({key}));
-    db.close();
-    res.end();
-});
-
-// get jobs progress
-router.post('/poll', async (req, res, next) => {
-
-    res.setHeader("Access-Control-Allow-Origin", "*");
-
-    const db = require('../dist/db').db('./tasks.db');
-
-    const rows = [];
-    const result = {message: []};
-    const records = await db.all(`SELECT id, message FROM logs WHERE state = 0 and task = ?`, req.body.key);
-
-    res.writeHead(200, {
-        'Content-Type': 'application/json'
-    });
-
-    records.forEach(record => {
-
-        result.message.push(record.message);
-        rows.push(record.id);
-    });
-
-    if (rows.length > 0) {
-
-        await db.all(`UPDATE logs SET state = 1 WHERE id IN (${rows.map(row => '?')})`, rows);
-        res.write(JSON.stringify(result));
         db.close();
-
-        res.end();
-    } else {
-
-        const record = await db.get(`SELECT state, status_code FROM commands WHERE id = ?`, req.body.key);
-
-        res.write(JSON.stringify(record && record.state == 'FINISH' ? {
-            complete: 1,
-            code: record.status_code
-        } : result));
-        db.close();
-
-        // create archive
-        res.end();
     }
+
+    res.json({key});
 });
 
-module.exports = router;
+// job progress is pushed over websockets, see ../live.js
+
+export default router;

@@ -1,4 +1,6 @@
-const sqlite3 = require('sqlite3').verbose();
+import sqlite3pkg from 'sqlite3';
+
+const sqlite3 = sqlite3pkg.verbose();
 
 /**
  * Promisify database calls.
@@ -6,7 +8,8 @@ const sqlite3 = require('sqlite3').verbose();
  * - statements, parallelize and serialize mode are not supported (or needed? :) )
  * - db.each will only return the first record, use db.get or db.all instead
  *
- * const db = require('./dist/db').db('./storage/database.db');
+ * import {db as openDb} from './dist/db.js';
+ * const db = openDb('./storage/database.db');
  * const result = await db.run(sql, params);
  *
  * @return {Proxy<sqlite3.Database>}

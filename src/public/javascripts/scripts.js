@@ -7,6 +7,68 @@ function scroll() {
     output.scrollTop = output.scrollHeight;
 }
 
+/**
+ * follow the progress of a job: the server pushes the log lines over a websocket
+ * @param {string} key job id
+ * @param {HTMLFormElement} form
+ */
+function follow(key, form) {
+
+    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    let done = false;
+
+    function finish(html) {
+
+        done = true;
+        form.classList.remove('busy');
+        output.insertAdjacentHTML('beforeend', html);
+        setTimeout(scroll, 50);
+    }
+
+    socket.addEventListener('open', () => socket.send(JSON.stringify({key})));
+
+    socket.addEventListener('message', (event) => {
+
+        const reply = JSON.parse(event.data);
+
+        if (reply.error) {
+
+            finish(`<div>Error: ${reply.error}.`);
+            return;
+        }
+
+        if (reply.complete) {
+
+            if (reply.code == 0) {
+
+                setTimeout(function () {
+
+                    const download = document.querySelector('a[download]');
+                    const url = new URL(download.href);
+
+                    url.search = Date.now();
+                    download.href = url.toString();
+                    download.click();
+                }, 50);
+            }
+
+            finish(`<div>All jobs have completed${reply.code && ' with status code ' + reply.code || ''}.`);
+            return;
+        }
+
+        output.insertAdjacentHTML('beforeend', reply.message.join(''));
+        setTimeout(scroll, 50);
+    });
+
+    socket.addEventListener('close', () => {
+
+        if (!done) {
+
+            finish('<div>The connection to the server was lost: reload the page to start again.');
+        }
+    });
+}
+
 document.addEventListener('click', function (e) {
 
     if (e.target.classList.contains('dropdown-toggle')) {
@@ -126,54 +188,14 @@ document.forms[0].addEventListener('submit', async e => {
             output.parentElement.classList.remove('d-none');
             output.innerHTML = '<div>Preparing ...';
 
-            const data = await response.text();
-            const timeout = setInterval(async function () {
+            const {key} = await response.json();
 
-                const response = await fetch('/poll', {
-                    method: 'POST',
-                    body: data,
-                    headers: {
+            follow(key, form);
+        } else {
 
-                        'Content-Type': 'application/json'
-                    }
-                });
-
-                if (response && response.ok) {
-
-                    const reply = await response.json();
-
-                    if (reply.complete) {
-
-                        form.classList.remove('busy');
-                        clearInterval(timeout);
-
-                        if ('code' in reply && reply.code == 0) {
-
-                            const button = document.querySelector('.dropdown-toggle');
-
-                            setTimeout(function () {
-
-                                let download = document.querySelector('a[download]');
-                                let url = new URL(download.href);
-
-                                url.search = Date.now();
-
-                                download.href = url.toString();
-
-                                download.click()
-                            }, 50)
-                        }
-
-                        output.insertAdjacentHTML('beforeend', `<div>All jobs have completed${reply.code && ' with status code ' + reply.code || ''}.`);
-                        setTimeout(scroll, 50);
-
-                        return
-                    }
-
-                    output.insertAdjacentHTML('beforeend', reply.message.join(''));
-                    setTimeout(scroll, 50);
-                }
-            }, 1500);
+            form.classList.remove('busy');
+            output.parentElement.classList.remove('d-none');
+            output.insertAdjacentHTML('beforeend', `<div>The job could not be created (status ${response.status}).`);
         }
 
     } catch (error) {
