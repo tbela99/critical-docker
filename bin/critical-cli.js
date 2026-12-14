@@ -1,74 +1,69 @@
 #!/usr/bin/env node
-const critical = require(__dirname + "/../dist/critical"), yargs = require("yargs"), {hideBin: hideBin} = require("yargs/helpers");
+import process from 'node:process';
+import {critical} from '../lib/critical/dist/index.js';
+import yargs from 'yargs';
+import {hideBin} from 'yargs/helpers';
+import {setupLogging} from '../lib/logger.js';
 
-require("colors");
+setupLogging('critical-cli');
 
-const _yargs = yargs(hideBin(process.argv)).command("url [url+] [options+]\nrun the command line tools", "Example: critical-cli -d 800x600 -d 1024x768 -i https://facebook.com").option("headless", {
-    alias: "t",
-    description: "enable or disable headless mode",
-    type: "boolean",
-    defaultDescription: "true"
-}).option("browser", {
-    alias: "b",
-    default: "chromium",
-    description: "browser to use",
-    choices: [ "chromium", "firefox", "webkit", "edge", "chrome" ],
-    defaultDescription: "chromium",
-    type: "string"
-}).option("screenshot", {
-    alias: "i",
-    description: "Generate screenshots",
-    type: "boolean"
-}).option("secure", {
-    alias: "s",
-    description: "enable or disable security settings such as CSP and same origin policy",
-    type: "boolean"
-}).option("output", {
-    alias: "o",
-    description: "Output directory",
-    type: "string"
-}).option("filename", {
-    alias: "n",
-    description: "prefix of the generated files",
-    type: "string"
-}).option("width", {
-    alias: "w",
-    description: "Viewport width",
-    type: "number"
-}).option("height", {
-    alias: "a",
-    description: "Viewport height",
-    type: "number"
-}).option("dimensions", {
-    alias: "d",
-    type: "array",
-    description: "Array of viewports, override height/width settings",
-    defaultDescription: "'1920x1080', '1440x900', '1366x768', '1024x768', '768x1024', '320x480'"
-}).option("fonts", {
-    alias: "f",
-    description: "Generate javascript to load fonts dynamically",
-    type: "boolean",
-    defaultDescription: "true"
-}).option("console", {
-    alias: "l",
-    description: "Show console messages from the browser",
-    type: "boolean",
-    defaultDescription: "true"
-}).option("container", {
-    alias: "c",
-    description: "Disable additional security settings to run inside a container",
-    type: "boolean"
-}).option("html", {
-    alias: "p",
-    description: "generate an HTML page containing inlined critical css",
-    type: "boolean"
-}).help().alias("help", "h"), options = _yargs.argv, urls = options._;
+const _yargs = yargs(hideBin(process.argv))
+    .usage('$0 [options+] url [url+]\nExample: $0 -d 800x600 -d 1024x768 -i https://facebook.com')
+    .option('headless', {alias: 't', type: 'boolean', default: true, description: 'enable or disable headless mode'})
+    .option('browser', {
+        alias: 'b',
+        type: 'string',
+        default: 'chromium',
+        choices: ['chromium', 'firefox', 'webkit', 'edge', 'chrome'],
+        description: 'browser to use'
+    })
+    .option('screenshot', {alias: 'i', type: 'boolean', description: 'Generate screenshots'})
+    .option('secure', {alias: 's', type: 'boolean', description: 'enable or disable security settings such as CSP and same origin policy'})
+    .option('output', {alias: 'o', type: 'string', description: 'Output directory'})
+    .option('filename', {alias: 'n', type: 'string', description: 'prefix of the generated files'})
+    .option('width', {alias: 'w', type: 'number', description: 'Viewport width'})
+    .option('height', {alias: 'a', type: 'number', description: 'Viewport height'})
+    .option('dimensions', {alias: 'd', type: 'string', description: 'Viewport such as 800x600, repeat to add more. Overrides height/width settings'})
+    .option('fonts', {alias: 'f', type: 'boolean', default: true, description: 'Generate javascript to load fonts dynamically'})
+    .option('console', {alias: 'l', type: 'boolean', description: 'Show console messages from the browser'})
+    .option('html', {alias: 'p', type: 'boolean', description: 'Generate an HTML page containing inlined critical css'})
+    .option('stealth', {alias: 'x', type: 'boolean', default: true, description: 'Hide the headless browser from bot detection (chromium only), --no-stealth to disable'})
+    .option('verbose', {alias: 'v', type: 'boolean', default: false, description: 'Enable verbose mode'})
+    .help()
+    .alias('help', 'h');
 
-for (let key of Object.keys(options)) 1 == key.length && "_" != key && delete options[key];
+const options = await _yargs.parse();
+const urls = options._.map(String);
 
-delete options._, delete options.$0, 0 == urls.length && (_yargs.showHelp(), process.exit()), 
-options.container = !0;
+for (const key of Object.keys(options)) {
 
-for (let url of urls) critical.critical(url, options).catch((error => {
-    console.error(error);
-}));
+    // drop single letter aliases and yargs internals, keep only camelCase option names
+    if (key.length === 1 || key === '$0' || key.includes('-')) {
+
+        delete options[key];
+    }
+}
+
+if (urls.length === 0) {
+
+    _yargs.showHelp();
+    process.exit(1);
+}
+
+// always running inside a container
+options.container = true;
+
+const results = await Promise.allSettled(urls.map(url => critical({...options, url})));
+
+let failed = false;
+
+results.forEach((result, index) => {
+
+    if (result.status === 'rejected') {
+
+        failed = true;
+        process.stderr.write(`${urls[index]}\n${result.reason?.stack ?? result.reason}\n`);
+    }
+});
+
+process.exit(failed ? 1 : 0);

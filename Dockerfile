@@ -9,9 +9,9 @@ RUN apk add --no-cache  udev  nodejs npm \
       ttf-freefont
 #
 WORKDIR /home/puppetmaster
-COPY ./dist ./dist
 COPY ./package.json ./package.json
 COPY ./bin/ ./bin/
+COPY ./lib/ ./lib/
 COPY ./start.sh ./start.sh
 COPY ./src ./src
 #

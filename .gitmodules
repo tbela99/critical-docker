@@ -1,0 +1,3 @@
+[submodule "lib/critical"]
+	path = lib/critical
+	url = https://github.com/tbela99/critical.git
