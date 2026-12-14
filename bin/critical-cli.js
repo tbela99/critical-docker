@@ -27,6 +27,7 @@ const _yargs = yargs(hideBin(process.argv))
     .option('fonts', {alias: 'f', type: 'boolean', default: true, description: 'Generate javascript to load fonts dynamically'})
     .option('console', {alias: 'l', type: 'boolean', description: 'Show console messages from the browser'})
     .option('html', {alias: 'p', type: 'boolean', description: 'Generate an HTML page containing inlined critical css'})
+    .option('stealth', {alias: 'x', type: 'boolean', default: true, description: 'Hide the headless browser from bot detection (chromium only), --no-stealth to disable'})
     .option('verbose', {alias: 'v', type: 'boolean', default: false, description: 'Enable verbose mode'})
     .help()
     .alias('help', 'h');

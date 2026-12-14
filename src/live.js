@@ -26,6 +26,10 @@ const fallbackInterval = 5000;
 export function attachLive(server) {
 
     const wss = new WebSocketServer({server, path: '/ws'});
+
+    // ws re-emits the errors of the http server (EADDRINUSE, ...): they are reported by its own 'error' handler
+    // (bin/www onError), without this listener they are thrown before it runs
+    wss.on('error', () => {});
     const db = openDb(dbFile);
 
     /** @type {Map<string, Set<import('ws').WebSocket>>} */

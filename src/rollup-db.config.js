@@ -2,7 +2,7 @@ import terser from "@rollup/plugin-terser";
 
 export default {
     input: 'lib/db.js',
-    external: ['sqlite3'],
+    external: ['node:sqlite'],
     output: [{
         file: './dist/db.js',
         format: 'es',

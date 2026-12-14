@@ -1,67 +1,32 @@
-import sqlite3pkg from 'sqlite3';
-
-const sqlite3 = sqlite3pkg.verbose();
+import {DatabaseSync} from 'node:sqlite';
 
 /**
- * Promisify database calls.
- * - any provided callback will be discarded.
- * - statements, parallelize and serialize mode are not supported (or needed? :) )
- * - db.each will only return the first record, use db.get or db.all instead
+ * Small wrapper around node:sqlite, shared by the web server and the job runner.
+ *
+ * - the calls are synchronous: they return the result directly (awaiting them is harmless)
+ * - the parameters are passed as arguments, or as one array: db.run(sql, a, b) or db.run(sql, [a, b])
+ * - the web server and the job runner open the same file: a write waits up to `timeout` ms for the other
+ *   process to release its lock instead of failing with "database is locked"
  *
  * import {db as openDb} from './dist/db.js';
  * const db = openDb('./storage/database.db');
- * const result = await db.run(sql, params);
+ * const row = db.get(sql, ...params);
  *
- * @return {Proxy<sqlite3.Database>}
  * @param {string} file
- * @param {string=} mode
- * @param {callback=} cb
+ * @param {{timeout?: number}=} options
+ * @return {{run: function(string, ...*): {changes: number|bigint, lastInsertRowid: number|bigint}, get: function(string, ...*): (Object|undefined), all: function(string, ...*): Object[], close: function(): void}}
  */
-export function db (file, mode, cb) {
+export function db(file, {timeout = 5000} = {}) {
 
-    const db = new sqlite3.Database(file, mode, cb);
+    const database = new DatabaseSync(file, {timeout});
 
-    return new Proxy(db, {
+    const params = (args) => args.length == 1 && Array.isArray(args[0]) ? args[0] : args;
 
-        get: function (target, key) {
+    return {
 
-            if (typeof target[key] == 'function') {
-
-                return function (...args) {
-
-                    return new Promise(function (resolve, reject) {
-
-                        if (['configure', 'close'].includes(key)) {
-
-                            resolve(target[key].apply(target, args));
-                            return;
-                        }
-
-                        // remove any callback
-                        if (typeof args[args.length - 1] == 'function') {
-
-                            args.pop()
-                        }
-
-                        args.push(function (error, result) {
-
-                            if (error) {
-
-                                reject(error)
-                            }
-
-                            else {
-
-                                resolve(result);
-                            }
-                        })
-
-                        target[key].apply(target, args);
-                    });
-                }
-            }
-
-            return target[key];
-        }
-    })
+        run: (sql, ...args) => database.prepare(sql).run(...params(args)),
+        get: (sql, ...args) => database.prepare(sql).get(...params(args)),
+        all: (sql, ...args) => database.prepare(sql).all(...params(args)),
+        close: () => database.isOpen && database.close()
+    };
 }
