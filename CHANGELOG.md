@@ -1,8 +1,8 @@
 # Changelog
 
-# Unreleased
+# v1.0
 
-## ES modules
+## New
 
 - [x] upgraded dependencies
 - [x] migrated to esm

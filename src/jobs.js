@@ -15,7 +15,14 @@ setupLogging('jobs');
 
 const archiveName = 'archive.tar.gz';
 
-const convert = new Convert();
+/**
+ * converts the colored output of a job into html for the page
+ * - fg/bg: the colors of the output panel (bootstrap .form-control): the "default color" codes are rendered with them
+ *   instead of the white text of ansi-to-html
+ * - escapeXML: the output contains the console messages of the processed page (--console): never inject them as html
+ * - stream: one converter per job keeps the color state across the chunks of the output
+ */
+const createConverter = () => new Convert({fg: '#212529', bg: '#fff', escapeXML: true, stream: true});
 
 const db = openDb(dbFile);
 
@@ -88,9 +95,13 @@ setInterval(async function () {
     console.log(`Job received [${row.id}]: ${cmd.exe} ${cmd.args.join(' ')}`)
 
     const childProcess = spawn(cmd.exe, cmd.args, {
-        env: process.env,
+        // the output is a pipe, not a terminal: force the colors (node:util styleText) so ansi-to-html can turn
+        // them into colored html for the page. the log files strip them
+        env: {...process.env, FORCE_COLOR: '1'},
         cwd: projectRoot
     });
+
+    const convert = createConverter();
 
     childProcess.stdout.on('data', (data) => {
 
