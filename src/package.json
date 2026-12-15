@@ -1,8 +1,7 @@
 {
   "type": "module",
   "name": "src",
-  "version": "0.0.0",
-  "private": true,
+  "version": "1.3.0",
   "scripts": {
     "debug": "DEBUG=src:server npm run start",
     "start": "sh ../start.sh",
